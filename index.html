@@ -860,6 +860,9 @@
     renderOpcionesFormulario(activas);
 
     let clasesPorDisciplina = null;
+    // Disciplinas a las que el gimnasio les sacó TODOS sus horarios: no van en
+    // "Elegí tu ritmo" (si no, se verían como "Pase Libre" todos los días).
+    let sinHorarios = new Set();
     try {
       if (disciplinas.length > 0) {
         const { data: clases, error } = await supabase
@@ -870,9 +873,16 @@
         if (error) throw error;
         clasesPorDisciplina = new Map();
         for (const c of clases ?? []) {
+          // Un horario que el gimnasio sacó queda en `classes` sin días (no se
+          // borra, guarda su historial): no se muestra. Sin esto aparecía como
+          // una línea suelta "19:00 a 20:00 hs", sin días.
+          if ((c.days_of_week ?? []).length === 0) continue;
           if (!clasesPorDisciplina.has(c.discipline_id)) clasesPorDisciplina.set(c.discipline_id, []);
           clasesPorDisciplina.get(c.discipline_id).push(c);
         }
+        // Tuvo horarios y ninguno tiene días. Una disciplina que nunca tuvo
+        // horarios sigue mostrando "Pase Libre / Horario de Gimnasio", como siempre.
+        sinHorarios = new Set((clases ?? []).map((c) => c.discipline_id).filter((id) => !clasesPorDisciplina.has(id)));
       }
     } catch (err) {
       console.warn('[GreenFit] No se pudo cargar la sección de horarios:', err);
@@ -880,7 +890,9 @@
 
     renderGrilla(activas, clasesPorDisciplina);
     if (clasesPorDisciplina || disciplinas.length === 0) {
-      renderHorarios(disciplinas, clasesPorDisciplina ?? new Map());
+      // Aparatos muestra su horario fijo de gimnasio, tenga o no franjas: no se oculta.
+      const conHorarios = disciplinas.filter((d) => !sinHorarios.has(d.id) || normalizar(d.name) === 'aparatos');
+      renderHorarios(conHorarios, clasesPorDisciplina ?? new Map());
     } else {
       lista.innerHTML = '';
       vacioHorarios.style.display = 'block';
